@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Donde el mar nos encontró</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#020814; --fg:#f6f3ee; --muted:rgba(246,243,238,.55); --gold:#f4d9a6;
+    --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+    --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--fg);overflow:hidden;
+    -webkit-tap-highlight-color:transparent;user-select:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #ui{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:env(safe-area-inset-top,0) 24px env(safe-area-inset-bottom,0);cursor:pointer;text-align:center}
+  #txt{font-family:var(--serif);font-weight:500;font-size:clamp(28px,5.2vw,58px);line-height:1.25;
+    max-width:18em;white-space:pre-line;opacity:0;transform:translateY(8px);
+    transition:opacity 1.2s ease,transform 1.2s ease;
+    text-shadow:0 2px 24px rgba(0,10,30,.85),0 0 4px rgba(0,10,30,.6)}
+  #txt.show{opacity:1;transform:none}
+  #ui.final #txt.show{transform:translateY(-17vh)}
+  #txt.dim{opacity:.6}
+  .small{font-family:var(--sans);font-weight:300;font-size:11px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--muted);text-shadow:0 1px 8px rgba(0,10,30,.7)}
+  #top{position:fixed;top:calc(env(safe-area-inset-top,0px) + 22px);left:26px}
+  #hint{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 62px);left:0;right:0;text-align:center;
+    transition:opacity 1s;opacity:0}
+  #bar{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);left:26px;right:26px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px}
+  #next{color:var(--fg);cursor:pointer}
+  #snd{cursor:pointer;background:none;border:0;padding:6px 4px;color:var(--muted)}
+  #snd:hover{color:var(--fg)}
+  button{font-family:var(--sans);font-weight:300;font-size:11px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--fg);background:rgba(2,12,30,.25);border:1px solid var(--muted);padding:12px 22px;border-radius:99px;cursor:pointer;
+    transition:border-color .3s,background .3s}
+  button:hover{border-color:var(--gold);background:rgba(244,217,166,.12)}
+  #card{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);display:flex;
+    flex-direction:column;align-items:center;gap:12px;opacity:0;pointer-events:none;transition:opacity 2s ease 1s;
+    padding:26px 20px 10px;text-align:center;
+    background:radial-gradient(ellipse at 50% 55%,rgba(4,10,32,.62),rgba(4,10,32,0) 72%)}
+  #card.show{opacity:1;pointer-events:auto}
+  #para{font-family:var(--serif);font-style:italic;font-size:clamp(22px,3.4vw,30px);color:var(--fg);
+    text-shadow:0 2px 18px rgba(0,10,30,.8)}
+  #firma{font-family:var(--serif);font-style:italic;font-size:clamp(20px,3vw,26px);color:var(--gold);
+    text-shadow:0 2px 14px rgba(0,10,30,.8)}
+  #cont{font-family:var(--sans);font-weight:300;font-size:12px;letter-spacing:.06em;color:var(--muted);max-width:30em;
+    line-height:1.6;text-shadow:0 1px 8px rgba(0,10,30,.8)}
+  #fade{position:fixed;inset:0;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .9s}
+  @media (max-width:520px){#chap{display:none}#bar{justify-content:space-between}}
+  @media (prefers-reduced-motion:reduce){ #txt{transition:opacity .4s} }
+</style>
+</head>
+<body>
+<canvas id="sea"></canvas>
+
+<div id="top" class="small">Donde el mar nos encontró</div>
+
+<div id="ui"><div id="txt"></div></div>
+
+<div id="card">
+  <div id="para"></div>
+  <div id="firma"></div>
+  <div id="cont">Esto apenas comienza: aún quedan muchos mares por navegar juntos.</div>
+  <button id="replay">Volver a sumergirnos ✦</button>
+</div>
+
+<div id="hint" class="small">Toca la pantalla para continuar</div>
+<div id="bar" class="small">
+  <span id="chap"></span>
+  <button id="snd" class="small" aria-label="Activar o silenciar el sonido del mar">Sonido: no</button>
+  <span id="next">Continuar →</span>
+</div>
+<div id="fade"></div>
+
+<script>
+/* ==========  PERSONALIZA AQUÍ  ==========
+   También por URL:  index.html?para=Katalina&de=Ángel                */
+const CONFIG = {
+  de: "Ángel", para: "Katalina",
+  musica: "musica.mp3"   // nombre del archivo de música (en la misma carpeta). Déjalo "" si no quieres música.
+};
+
+/* Cada escena solo indica lo que CAMBIA; el resto se hereda de la anterior.
+   d: profundidad (0 = superficie al atardecer, 1 = fondo)
+   A / K: luz de Ángel / luz de Katalina (0 o 1)
+   sep: distancia entre las dos luces (1 lejos → 0 juntas)
+   th: hilo visible · thc: color del hilo (0 rojo → 1 azul)
+   bloom: plancton luminoso alrededor de ambos · pulse: ondas de luz · dol: delfines */
+const SCENES = [
+  { t:"Mucho antes de que existiéramos…", ch:"Antes de nosotros" },
+  { t:"el mar ya guardaba\nun lugar para los dos." },
+  { t:"En algún punto de la corriente,\nnadábamos lejos el uno del otro.", d:.35 },
+  { t:"Cada quien en su propia orilla.", d:.5, A:1 },
+  { t:"Mis días se iban iguales,\ncomo olas sin nombre.", d:.6, dim:true },
+  { t:"El mismo camino de siempre…\ny vuelta a empezar.", d:.65 },
+  { t:"Yo solo buscaba una excusa para reír…", d:.7 },
+  { t:"y terminé en un lugar\nlleno de desconocidos.", ch:"Un servidor cualquiera", d:.75 },
+  { t:"Entre tantas personas…", d:.8 },
+  { t:"te encontré a ti.", d:.85, K:1, pulse:1 },
+  { t:"Tu apodo me sacó una sonrisa.\nMe burlé un poquito, y tú te reíste conmigo.", sep:.8 },
+  { t:"Así empezó todo,\nsin que lo supiéramos.", sep:.65 },
+  { t:"Mi mundo empezó a girar hacia ti\nsin que me diera cuenta.", sep:.5, th:1 },
+  { t:"Una madrugada, tu sueño se quedó\nal otro lado de la llamada.", ch:"El hilo", sep:.35 },
+  { t:"Escucharte descansar\nfue mi razón para quedarme.", sep:.2 },
+  { t:"Entre tantos caminos posibles…", sep:.1 },
+  { t:"nuestras corrientes se cruzaron.", sep:0, bloom:.5, pulse:2 },
+  { t:"Cuentan que un hilo rojo\nune a quienes se pertenecen." },
+  { t:"Pero quizá…", dim:true },
+  { t:"el nuestro sea azul.", thc:1, bloom:.9, pulse:2 },
+  { t:"Creía que mi corazón\nya había cerrado sus puertas.", ch:"El día 22", d:.8, bloom:1 },
+  { t:"Tú llegaste y las abriste todas." },
+  { t:"Un 22 de noviembre\ndecidimos ser nosotros.", pulse:4 },
+  { t:"Tus carcajadas.", pulse:3 },
+  { t:"Tu manera de ser tú.", pulse:3 },
+  { t:"Contigo, hasta el silencio\nsuena a canción.", d:.7, pulse:3 },
+  { t:"Dicen que el océano es infinito.", ch:"Entre todo, tú", d:.9 },
+  { t:"Quizá tengan razón…", dim:true },
+  { t:"pero a tu lado se siente\ncomo un lugar muy nuestro.", d:.6 },
+  { t:"Entre océanos enteros…", d:.4 },
+  { t:"entre un sinfín de mareas…", d:.18 },
+  { t:"mi mayor suerte\nfue cruzarme contigo.", final:true, d:0, A:0, K:0, th:0, bloom:0, dol:1 },
+];
+const DEFAULT = { d:0, A:0, K:0, sep:1, th:0, thc:0, bloom:0, dol:0 };
+
+/* ==========  LÓGICA  ========== */
+const $ = id => document.getElementById(id);
+const cv = $('sea'), ctx = cv.getContext('2d');
+const txt = $('txt'), chap = $('chap'), hint = $('hint');
+const qs = new URLSearchParams(location.search);
+const DE = (qs.get('de') || CONFIG.de || '').trim();
+const PARA = (qs.get('para') || CONFIG.para || '').trim();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a=1,b=0) => b + Math.random()*(a-b);
+const clamp = (v,a=0,b=1) => Math.min(b, Math.max(a, v));
+const lerp = (a,b,k) => a + (b-a)*k;
+const mixc = (a,b,k) => a.map((v,i)=>Math.round(lerp(v,b[i],k)));
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+let W, H, DPR, motes = [], glitter = [], pulses = [], drops = [];
+let S = Object.assign({}, DEFAULT);                  // objetivo
+let cur = Object.assign({}, DEFAULT, {aA:0, aK:0});  // valores animados
+let idx = -1, busy = false, t0 = performance.now();
+
+function resize(){
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W*DPR; cv.height = H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const n = clamp(Math.round(W*H/4200), 120, 360);
+  motes = Array.from({length:n}, (_, i) => ({
+    x:Math.random(), y:Math.random(), r:rnd(2.1,.5), sp:rnd(1,.2), ph:rnd(6.28),
+    bio:i % 5 < 2, rho:rnd(1,.15), w:rnd(.5,.12)*(Math.random()<.5?-1:1), phi:rnd(6.28)
+  }));
+  glitter = Array.from({length:110}, () => ({ u:Math.random(), v:Math.random(), ph:rnd(6.28), w:rnd(26,6) }));
+}
+
+function glow(x,y,rad,col,alpha){
+  const gr = ctx.createRadialGradient(x,y,0,x,y,rad);
+  gr.addColorStop(0, `rgba(${col},${alpha})`);
+  gr.addColorStop(1, `rgba(${col},0)`);
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x,y,rad,0,6.283); ctx.fill();
+}
+
+/* colores del agua según la profundidad */
+const K0 = { top:[64,60,110], bot:[6,26,54] };
+const K1 = { top:[24,118,142], bot:[3,44,76] };
+const K2 = { top:[3,20,50],   bot:[1,6,18] };
+function waterColors(d){
+  if(d <= .3){ const k = d/.3; return [mixc(K0.top,K1.top,k), mixc(K0.bot,K1.bot,k)]; }
+  const k = (d-.3)/.7; return [mixc(K1.top,K2.top,k), mixc(K1.bot,K2.bot,k)];
+}
+
+/* silueta de delfín (nariz hacia +x) */
+function dolphinPath(){
+  const p = new Path2D();
+  p.moveTo(62,0);
+  p.bezierCurveTo(52,-9, 40,-13, 28,-13);
+  p.bezierCurveTo(12,-15, -8,-14, -30,-6);
+  p.lineTo(-42,-3); p.lineTo(-58,-14);
+  p.bezierCurveTo(-55,-6, -55,-2, -51,0);
+  p.bezierCurveTo(-55,3, -55,7, -58,14);
+  p.lineTo(-42,3);
+  p.bezierCurveTo(-20,8, 10,12, 34,7);
+  p.bezierCurveTo(46,5, 56,3, 62,0);
+  p.closePath();
+  p.moveTo(8,-13); p.quadraticCurveTo(0,-29, -16,-27); p.quadraticCurveTo(-9,-19, -12,-10); p.closePath();
+  p.moveTo(24,6); p.quadraticCurveTo(15,21, 3,25); p.quadraticCurveTo(8,12, 12,8); p.closePath();
+  return p;
+}
+const DOLPHIN = dolphinPath();
+
+function frame(now){
+  const t = (now - t0)/1000, m = Math.min(W,H), cx = W/2;
+  // suavizado hacia el objetivo
+  const ease = reduce ? .2 : .025;
+  cur.d    = lerp(cur.d,    S.d,    ease*.6);
+  cur.sep  = lerp(cur.sep,  S.sep,  ease);
+  cur.th   = lerp(cur.th,   S.th,   ease*1.5);
+  cur.thc  = lerp(cur.thc,  S.thc,  ease*1.2);
+  cur.bloom= lerp(cur.bloom,S.bloom,ease);
+  cur.dol  = lerp(cur.dol,  S.dol,  ease*1.2);
+  cur.aA   = lerp(cur.aA,   S.A,    ease*1.5);
+  cur.aK   = lerp(cur.aK,   S.K,    ease*1.5);
+  const d = cur.d, y0 = H*(.7 - d*2.4);          // línea del horizonte
+  const sunk = clamp(d/.3);                       // 0 = arriba, 1 = ya bajo el agua
+
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* --- agua --- */
+  const [wt, wb] = waterColors(d);
+  const gs = y0*(1 - sunk);
+  const wg = ctx.createLinearGradient(0, gs, 0, H);
+  wg.addColorStop(0, rgb(wt)); wg.addColorStop(1, rgb(wb));
+  ctx.fillStyle = wg; ctx.fillRect(0,0,W,H);
+
+  /* --- cielo al atardecer --- */
+  if(y0 > 0){
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,Math.min(y0,H)); ctx.clip();
+    const sg = ctx.createLinearGradient(0,0,0,y0);
+    sg.addColorStop(0,'#10173f'); sg.addColorStop(.4,'#4d3577');
+    sg.addColorStop(.7,'#d86f55'); sg.addColorStop(.9,'#ff9f5e'); sg.addColorStop(1,'#ffc984');
+    ctx.fillStyle = sg; ctx.fillRect(0,0,W,y0);
+    // nubes largas
+    ctx.globalCompositeOperation = 'lighter';
+    for(let i=0;i<4;i++){
+      const cxn = ((i*.31 + t*.004*(1+i*.3)) % 1.4 - .2)*W, cyn = y0*(.45 + i*.1);
+      const cg = ctx.createRadialGradient(cxn,cyn,0,cxn,cyn,W*.28);
+      cg.addColorStop(0,'rgba(255,150,120,.16)'); cg.addColorStop(1,'rgba(255,150,120,0)');
+      ctx.save(); ctx.translate(0,cyn); ctx.scale(1,.12); ctx.translate(0,-cyn);
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cxn,cyn,W*.28,0,6.283); ctx.fill(); ctx.restore();
+    }
+    // sol
+    const sr = m*.07;
+    glow(cx, y0 - sr*.3, m*.75, '255,170,100', .5);
+    glow(cx, y0 - sr*.3, m*.22, '255,225,170', .8);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(cx, y0 - sr*.3, sr, 0, 6.283); ctx.fill();
+    ctx.restore();
+  }
+
+  /* --- mar visto desde arriba: reflejo, brillos y olas --- */
+  if(sunk < 1 && y0 < H){
+    const va = 1 - sunk;
+    ctx.save(); ctx.beginPath(); ctx.rect(0,y0,W,H-y0); ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.save(); ctx.translate(cx,y0); ctx.scale(1,.55);
+    const rg = ctx.createRadialGradient(0,0,0,0,0,W*.4);
+    rg.addColorStop(0,`rgba(255,165,95,${.5*va})`); rg.addColorStop(1,'rgba(255,165,95,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0,0,W*.4,0,6.283); ctx.fill(); ctx.restore();
+    for(const g of glitter){
+      const yy = y0 + Math.pow(g.u,1.6)*H*.3, sp = (yy-y0)*.45 + 10;
+      const xx = cx + (g.v-.5)*2*sp;
+      const fl = reduce ? .6 : .4 + .6*Math.sin(t*2.2 + g.ph);
+      ctx.fillStyle = `rgba(255,215,160,${clamp(fl,0,1)*.55*va*(1-g.u*.5)})`;
+      ctx.fillRect(xx - g.w/2, yy, g.w*(1+(yy-y0)/H), 1.6);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineWidth = 1;
+    for(let k=0;k<5;k++){
+      const yy = y0 + 4 + k*k*H*.012, amp = 1 + k*.8;
+      ctx.strokeStyle = `rgba(255,200,150,${(.2 - k*.03)*va})`;
+      ctx.beginPath();
+      for(let x=0;x<=W;x+=14){
+        const y = yy + Math.sin(x*.012*(1+k*.15) + t*(.8+k*.2) + k)*amp;
+        x===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = `rgba(255,215,170,${.5*va})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0,y0); ctx.lineTo(W,y0); ctx.stroke();
+  }
+
+  /* --- rayos de luz bajo el agua --- */
+  const rayA = clamp((d-.25)*3) * (d < .6 ? 1 : clamp(1-(d-.6)*1.5, .35, 1));
+  if(rayA > .01){
+    ctx.save(); ctx.beginPath(); ctx.rect(0, Math.max(y0,0), W, H); ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    for(let k=0;k<9;k++){
+      const x0 = W*(k/8) - W*.1 + Math.sin(t*.25 + k*1.7)*W*.03;
+      const wt2 = W*(.03 + (k%3)*.02), drift = W*.12 + Math.sin(t*.15+k)*W*.02;
+      const rg = ctx.createLinearGradient(0,0,0,H*.95);
+      rg.addColorStop(0,`rgba(190,238,255,${.13*rayA})`); rg.addColorStop(1,'rgba(190,238,255,0)');
+      ctx.fillStyle = rg; ctx.beginPath();
+      ctx.moveTo(x0,-10); ctx.lineTo(x0+wt2,-10);
+      ctx.lineTo(x0+wt2*2.6+drift, H); ctx.lineTo(x0-wt2*.6+drift, H); ctx.closePath(); ctx.fill();
+    }
+    // superficie vista desde abajo
+    const sg2 = ctx.createLinearGradient(0,0,0,H*.12);
+    sg2.addColorStop(0,`rgba(200,240,255,${.28*rayA})`); sg2.addColorStop(1,'rgba(200,240,255,0)');
+    ctx.fillStyle = sg2; ctx.fillRect(0,0,W,H*.12);
+    ctx.restore();
+  }
+
+  /* --- posiciones de las dos luces --- */
+  const cyO = H*.48 + (reduce?0:Math.sin(t*.5)*8);
+  const orb = (sgn) => {
+    const dx = W*.28*cur.sep*sgn, dy = H*.1*cur.sep*sgn*(sgn>0?1.2:1);
+    const ro = 20*(1-clamp(cur.sep*1.4)), ang = t*.9 + (sgn>0?3.14:0);
+    return { x:cx + dx + Math.cos(ang)*ro*1.6, y:cyO + dy + Math.sin(ang)*ro*.8 + Math.sin(t*.7+sgn)*6*cur.sep };
+  };
+  const pa = orb(-1), pk = orb(1);
+  const pcx = (pa.x+pk.x)/2, pcy = (pa.y+pk.y)/2;
+
+  /* --- partículas: plancton y nieve marina --- */
+  const vis = clamp((d-.25)*3);
+  if(vis > .02){
+    ctx.globalCompositeOperation = 'lighter';
+    for(const p of motes){
+      let x = (((p.x + Math.sin(t*.15+p.ph)*.02) % 1) + 1) % 1 * W;
+      let y = (((p.y - t*p.sp*.012) % 1) + 1) % 1 * H;
+      let a = (.15 + .35*p.r/2.1) * vis, col = '210,240,255', rr = p.r;
+      if(p.bio){
+        const mx = cur.bloom * (.5 + .5*Math.min(1, p.rho*2));
+        const ox = pcx + Math.cos(p.phi + t*p.w)*p.rho*m*.42, oy = pcy + Math.sin(p.phi + t*p.w)*p.rho*m*.26;
+        x = lerp(x, ox, mx); y = lerp(y, oy, mx);
+        const tw = .6 + .4*Math.sin(t*2 + p.ph*3);
+        a = (.2 + mx*.7)*tw*vis; col = '90,215,255'; rr = p.r*(1 + mx*.8);
+        if(mx > .25){ ctx.fillStyle = `rgba(${col},${a*.22})`; ctx.beginPath(); ctx.arc(x,y,rr*4,0,6.283); ctx.fill(); }
+      }
+      ctx.fillStyle = `rgba(${col},${a})`;
+      ctx.beginPath(); ctx.arc(x,y,rr,0,6.283); ctx.fill();
+    }
+  }
+
+  /* --- ondas de luz --- */
+  ctx.globalCompositeOperation = 'lighter';
+  for(let i=pulses.length-1;i>=0;i--){
+    const p = pulses[i]; p.life += 1/60;
+    if(p.life < 0) continue;
+    if(p.life > 3.2){ pulses.splice(i,1); continue; }
+    const k = p.life/3.2, rad = k*m*.55;
+    ctx.strokeStyle = `rgba(120,215,255,${(1-k)*.5})`; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(pcx, pcy, rad, rad*.6, 0, 0, 6.283); ctx.stroke();
+  }
+
+  /* --- brillo del plancton alrededor de la pareja --- */
+  if(cur.bloom > .02 && cur.aA > .3) glow(pcx, pcy, m*.2*cur.bloom + 40, '110,205,255', .13*cur.bloom);
+
+  /* --- hilo + luces --- */
+  if(cur.th > .02 && cur.aA > .3 && cur.aK > .3){
+    const dist = Math.hypot(pk.x-pa.x, pk.y-pa.y), sag = dist*.22 + 8;
+    const w1 = Math.sin(t*1.1)*dist*.04;
+    const hc = mixc([255,70,90],[100,175,255], clamp(cur.thc));
+    const path = () => {
+      ctx.beginPath(); ctx.moveTo(pa.x,pa.y);
+      ctx.bezierCurveTo(pa.x+(pk.x-pa.x)*.33, pa.y+sag+w1, pa.x+(pk.x-pa.x)*.66, pk.y+sag-w1, pk.x, pk.y);
+    };
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(${hc.join(',')},${.16*cur.th})`; ctx.lineWidth = 7; path(); ctx.stroke();
+    ctx.strokeStyle = `rgba(${hc.join(',')},${.9*cur.th})`; ctx.lineWidth = 1.5; path(); ctx.stroke();
+  }
+  const pulse = reduce ? 1 : .85 + .15*Math.sin(t*2);
+  if(cur.aA > .02){
+    glow(pa.x,pa.y,44,'255,208,140',.55*cur.aA*pulse);
+    ctx.fillStyle = `rgba(255,248,230,${cur.aA})`; ctx.beginPath(); ctx.arc(pa.x,pa.y,3.2,0,6.283); ctx.fill();
+  }
+  if(cur.aK > .02){
+    glow(pk.x,pk.y,44,'255,185,215',.55*cur.aK*pulse);
+    ctx.fillStyle = `rgba(255,244,250,${cur.aK})`; ctx.beginPath(); ctx.arc(pk.x,pk.y,3.2,0,6.283); ctx.fill();
+  }
+
+  /* --- delfines saltando al atardecer --- */
+  if(cur.dol > .02 && y0 < H){
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,y0+1); ctx.clip();
+    ctx.globalAlpha = clamp(cur.dol);
+    const defs = [ { off:0,   sc:1,   x0:.56, x1:.90, h:.20 },
+                   { off:.11, sc:.72, x0:.50, x1:.84, h:.15 } ];
+    for(const df of defs){
+      const s = ((t*.17 + df.off) % 1 + 1) % 1;
+      const xa = W*df.x0, xb = W*df.x1, hh = H*df.h;
+      const x = lerp(xa, xb, s), y = y0 + 6 - hh*4*s*(1-s);
+      const ang = Math.atan2(-hh*4*(1-2*s), xb-xa);
+      const sc = m*.0021*df.sc;
+      ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.scale(sc,sc*(Math.cos(ang)<0?-1:1));
+      ctx.fillStyle = '#0c1330'; ctx.fill(DOLPHIN);
+      ctx.strokeStyle = 'rgba(255,170,110,.55)'; ctx.lineWidth = 1.2/sc; ctx.stroke(DOLPHIN);
+      ctx.restore();
+      if((s < .07 || s > .93) && drops.length < 160){
+        const px = lerp(xa, xb, s < .5 ? 0 : 1);
+        for(let i=0;i<3;i++) drops.push({ x:px+rnd(14,-14), y:y0, vx:rnd(1.6,-1.6), vy:-rnd(5,1.5), life:1 });
+      }
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  for(let i=drops.length-1;i>=0;i--){
+    const q = drops[i]; q.x += q.vx; q.y += q.vy; q.vy += .22; q.life -= .02;
+    if(q.life <= 0){ drops.splice(i,1); continue; }
+    ctx.fillStyle = `rgba(255,235,210,${q.life*.8})`; ctx.fillRect(q.x, q.y, 2, 2);
+  }
+
+  ctx.globalCompositeOperation = 'source-over';
+  if(audio){ const tc = audio.ac.currentTime;
+    audio.lp.frequency.setTargetAtTime(1100 - d*800, tc, .4);
+    audio.pad.padLp.frequency.setTargetAtTime(2800 - d*2000, tc, .6); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- música ambiental generada (acordes suaves, campanitas y reverb) ---------- */
+function startPad(ac){
+  const out = ac.createGain(); out.gain.value = 0;
+  const padLp = ac.createBiquadFilter(); padLp.type = 'lowpass'; padLp.frequency.value = 2400; padLp.Q.value = .3;
+  const rev = ac.createConvolver(), rl = Math.floor(ac.sampleRate*3.8), ib = ac.createBuffer(2, rl, ac.sampleRate);
+  for(let c=0;c<2;c++){ const dt = ib.getChannelData(c); for(let i=0;i<rl;i++) dt[i] = (Math.random()*2-1)*Math.pow(1-i/rl, 2.6); }
+  rev.buffer = ib; const revG = ac.createGain(); revG.gain.value = .75;
+  padLp.connect(out); padLp.connect(rev); rev.connect(revG); revG.connect(out); out.connect(ac.destination);
+  const mf = n => 440*Math.pow(2,(n-69)/12);
+  const chords = [[50,57,61,64],[47,54,57,61],[43,50,54,59],[45,52,55,59]];   // Re mayor · Si menor · Sol mayor · La sus
+  let ci = 0;
+  function chord(){
+    const now = ac.currentTime, dur = 11;
+    for(const n of chords[ci % chords.length]){
+      for(const det of [-7, 7]){
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = n < 52 ? 'triangle' : 'sine'; o.frequency.value = mf(n); o.detune.value = det;
+        g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.022, now+4.5);
+        g.gain.setValueAtTime(.022, now+dur-.5); g.gain.linearRampToValueAtTime(0, now+dur+4.5);
+        o.connect(g); g.connect(padLp); o.start(now); o.stop(now+dur+4.8);
+      }
+    }
+    ci++;
+  }
+  const penta = [74,76,78,81,83,86];
+  function bell(){
+    if(out.gain.value < .05) return;
+    const now = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = mf(penta[Math.floor(Math.random()*penta.length)]);
+    g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(.05, now+.02);
+    g.gain.exponentialRampToValueAtTime(.0005, now+3.2);
+    o.connect(g); g.connect(out); g.connect(rev); o.start(now); o.stop(now+3.4);
+  }
+  chord(); setInterval(chord, 11000);
+  (function loopBell(){ bell(); setTimeout(loopBell, 4500 + Math.random()*5500); })();
+  return { out, padLp };
+}
+
+/* ---------- sonido ambiente (olas, generado en el navegador) ---------- */
+let audio = null, soundOn = false, soundTouched = false;
+function startSound(){
+  if(audio) return;
+  const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return;
+  const ac = new AC(), len = ac.sampleRate*4, buf = ac.createBuffer(1,len,ac.sampleRate), ch = buf.getChannelData(0);
+  let last = 0; for(let i=0;i<len;i++){ last = (last + .02*(Math.random()*2-1))/1.02; ch[i] = last*3.5; }
+  const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+  const gain = ac.createGain(); gain.gain.value = 0;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = .11; lg.gain.value = .05;
+  lfo.connect(lg); lg.connect(gain.gain);
+  src.connect(lp); lp.connect(gain); gain.connect(ac.destination); src.start(); lfo.start();
+  audio = { ac, gain, lp, pad: startPad(ac) };
+}
+let music = null, musicFailed = false;
+function startMusic(){
+  if(music || musicFailed || !CONFIG.musica) return;
+  music = new Audio(CONFIG.musica); music.loop = true; music.volume = .65;
+  music.addEventListener('error', () => { musicFailed = true; music = null; setSound(soundOn); });   // si el archivo no existe, solo suenan las olas
+}
+function setSound(on){
+  soundOn = on; $('snd').textContent = 'Sonido: ' + (on ? 'sí' : 'no');
+  if(on){
+    startMusic(); if(music) music.play().catch(()=>{});
+    startSound();
+    if(audio){
+      const tc = audio.ac.currentTime; audio.ac.resume();
+      audio.gain.gain.setTargetAtTime(music ? .05 : .1, tc, .6);          // olas
+      audio.pad.out.gain.setTargetAtTime(music ? 0 : 1, tc, 1.5);         // música generada (solo si no hay musica.mp3)
+    }
+  } else {
+    if(music) music.pause();
+    if(audio){ audio.gain.gain.setTargetAtTime(0, audio.ac.currentTime, .3); audio.pad.out.gain.setTargetAtTime(0, audio.ac.currentTime, .3); }
+  }
+}
+
+/* ---------- escenas ---------- */
+function show(text, dim){
+  txt.classList.remove('show');
+  setTimeout(()=>{
+    txt.textContent = text; txt.classList.toggle('dim', !!dim);
+    void txt.offsetWidth; txt.classList.add('show');
+  }, reduce ? 0 : 500);
+}
+function applyState(i){
+  S = Object.assign({}, DEFAULT);
+  for(let k=0;k<=i;k++){
+    for(const key in DEFAULT) if(SCENES[k][key] !== undefined) S[key] = SCENES[k][key];
+  }
+}
+function go(i, instant){
+  if(!instant){ if(busy || i >= SCENES.length) return; busy = true; setTimeout(()=>busy=false, 900); }
+  idx = i; const sc = SCENES[i];
+  applyState(i);
+  if(instant){ Object.assign(cur, S, {aA:S.A, aK:S.K}); }
+  let c = ''; for(let k=i;k>=0;k--){ if(SCENES[k].ch){ c = String(SCENES.indexOf(SCENES[k])+1).padStart(2,'0') + ' — ' + SCENES[k].ch.toUpperCase(); break; } }
+  chap.textContent = c;
+  hint.style.opacity = i < 3 ? 1 : 0;
+  if(sc.pulse) for(let n=0;n<sc.pulse;n++) pulses.push({ life:-n*.8 });
+  $('next').style.visibility = sc.final ? 'hidden' : 'visible';
+  show(sc.t, sc.dim);
+  $('ui').classList.toggle('final', !!sc.final);
+  if(sc.final){
+    $('para').textContent = PARA ? 'Para ' + PARA : '';
+    $('firma').textContent = DE ? 'Con amor, ' + DE : '';
+    setTimeout(()=>$('card').classList.add('show'), instant ? 0 : 600);
+  }
+}
+function next(){ if(SCENES[idx] && SCENES[idx].final) return; go(idx+1); }
+function restart(){
+  $('fade').style.opacity = 1;
+  setTimeout(()=>{
+    $('card').classList.remove('show'); txt.classList.remove('show');
+    pulses = []; drops = []; idx = -1; busy = false;
+    $('fade').style.opacity = 0; go(0);
+  }, 900);
+}
+
+function userTap(){ if(!soundTouched){ soundTouched = true; setSound(true); } }
+$('ui').addEventListener('click', () => { userTap(); next(); });
+$('next').addEventListener('click', () => { userTap(); next(); });
+$('snd').addEventListener('click', e => { e.stopPropagation(); soundTouched = true; setSound(!soundOn); });
+$('replay').addEventListener('click', restart);
+addEventListener('keydown', e => {
+  if(['ArrowRight',' ','Enter','PageDown'].includes(e.key)){ e.preventDefault(); next(); }
+});
+addEventListener('resize', resize);
+
+resize();
+requestAnimationFrame(frame);
+const jump = parseInt(qs.get('escena'), 10);           // ?escena=N  (para probar una escena concreta)
+if(jump > 0 && jump <= SCENES.length) go(jump-1, true); else setTimeout(()=>go(0), 700);
+</script>
+</body>
+</html>
